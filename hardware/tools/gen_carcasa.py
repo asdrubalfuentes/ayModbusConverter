@@ -2,10 +2,34 @@
 """Desarrollos planos (DXF R12) de la carcasa de acero inoxidable del ayModbusConverter MINI.
 Dos piezas, 2 dobleces cada una, todos a 90 grados y en el mismo sentido.
 No necesita librerias externas: el DXF se escribe a mano."""
-import os, math
+import os, math, io, contextlib, importlib.util
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.normpath(os.path.join(HERE, "..", "enclosure"))
+# Rutas: funciona tanto desde <repo>/hardware/tools/ como desde el directorio de
+# trabajo donde se desarrollo. AYMC_OUT fuerza el destino si hace falta.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_INTOOLS = os.path.basename(_HERE) == "tools"
+_HW   = os.path.dirname(_HERE) if _INTOOLS else "/home/claude/hw_min/hardware"
+_REPO = os.path.dirname(os.path.dirname(_HERE)) if _INTOOLS else "/home/claude/aymodbusconverter"
+def _sib(name):
+    p = os.path.join(_HERE, name)
+    return p if os.path.exists(p) else os.path.join("/home/claude", name)
+
+# La placa manda: las ventanas y los agujeros se derivan de gen_pcb.py para que
+# carcasa y PCB no puedan desincronizarse.
+_spec = importlib.util.spec_from_file_location("g", _sib("gen_pcb.py"))
+g = importlib.util.module_from_spec(_spec)
+with contextlib.redirect_stdout(io.StringIO()):
+    _spec.loader.exec_module(g)
+
+def centro(ref):
+    pads = next(c["pads"] for c in g.COMPS if c["ref"] == ref)
+    return (sum(p[1] for p in pads)/len(pads), sum(p[2] for p in pads)/len(pads))
+
+def a_tapa(x, y):
+    """PCB (x,y) -> coordenadas de la tapa (Z a lo largo del riel, Y vertical)."""
+    return (x - g.BW/2.0, -(y - g.BH/2.0))
+
+OUT = os.path.join(os.environ.get("AYMC_OUT", _HW), "enclosure")
 os.makedirs(OUT, exist_ok=True)
 
 # ----------------------------------------------------------------- parametros
@@ -19,19 +43,31 @@ FLANGE = 12.0    # pestana de atornillado de la tapa
 RELIEF = 2.0     # alivio de esquina
 
 # PCB y componentes (definen las ventanas)
-PCB_W, PCB_H = 70.0, 58.0
+PCB_W, PCB_H = g.BW, g.BH
 # Una sola bornera de 4 vias abajo y el RJ45 arriba, ambos en el CHASIS.
 # La tapa solo lleva el agujero del LED.
 TERM_W, TERM_H = 24.0, 16.0   # ventana de la bornera, pared inferior
-RJ_W,   RJ_H   = 17.0, 15.0   # ventana del RJ45,     pared superior
+RJ_W           = 17.0         # ventana del RJ45, pared superior
 WIN_Z0  = 6.0                 # bornera: separacion respecto al fondo
-RJ_Z0   = 14.0                # RJ45: va mas alto, sobre los zocalos
+
+# Apilado en profundidad, desde el fondo del chasis
+STANDOFF  = 6.0             # separador del PCB
+PCB_T     = 1.6             # espesor del PCB base
+SOCKET_H  = 8.5             # altura del zocalo hembra torneado/estampado
+MOD_T     = 1.6             # espesor del PCB del modulo
+RJ45_H    = 13.5            # alto del cuerpo del jack sobre el PCB del modulo
+MOD_TOP   = STANDOFF + PCB_T + SOCKET_H          # cara inferior del modulo
+RJ_Z0     = MOD_TOP - 1.0                        # borde inferior de la ventana
+RJ_H      = MOD_T + RJ45_H + 2.0                 # alto de la ventana
+
 # Posicion a lo largo del riel, medida desde el centro de la placa
-TERM_OFF = 12.62              # centro de la bornera  (x 47,62 de la placa)
-RJ_OFF   = -15.57             # centro del RJ45       (x 19,43 de la placa)
-LED_OFF_Z, LED_OFF_Y = 1.0, -21.3   # agujero del LED en la TAPA
+TERM_OFF = a_tapa(*centro("J1"))[0]
+RJ_OFF   = a_tapa(g.MOD_CX, 0.0)[0]
+# Aberturas de la TAPA: LED de enlace y pulsador de menu
+LED_OFF_Z, LED_OFF_Y = a_tapa(*centro("D1"))
+BTN_OFF_Z, BTN_OFF_Y = a_tapa(*centro("S1"))
 LED_D = 3.2
-STANDOFF     = 6.0          # altura del separador del PCB
+BTN_D = 4.5                 # paso para un destornillador de 3 mm
 
 # Montaje
 M3   = 3.2      # paso libre para M3
@@ -46,6 +82,8 @@ DIN_N    = 3                # taladros por clip             [DATO DEL USUARIO]
 CLIP_L   = 38.0             # largo del clip     [medido en foto, confirmar]
 CLIP_WD  = 9.0              # ancho del clip     [medido en foto, confirmar]
 COVER_SCREW_IN = 6.0        # retranqueo del tornillo de la tapa respecto al frente
+SCREW_Z = 28.0              # tornillos de la tapa, a lo largo del riel desde el centro
+                            # (28 mm los saca de las dos ventanas del chasis)
 
 def bend_allowance(angle_deg=90.0):
     return math.radians(angle_deg) * (R + K * T)
@@ -112,9 +150,11 @@ d1.line(0.0, y0 + Ly, Lx, y0 + Ly, "DOBLEZ")
 # pared inferior: bornera de 4 vias
 tx = Lx / 2.0 + TERM_OFF - TERM_W / 2.0
 d1.rect(tx, y0 - WIN_Z0 - TERM_H, TERM_W, TERM_H)
+VENTANAS = [(tx, y0 - WIN_Z0 - TERM_H, TERM_W, TERM_H)]
 # pared superior: RJ45 del modulo
 rx = Lx / 2.0 + RJ_OFF - RJ_W / 2.0
 d1.rect(rx, y0 + Ly + RJ_Z0, RJ_W, RJ_H)
+VENTANAS.append((rx, y0 + Ly + RJ_Z0, RJ_W, RJ_H))
 
 # --- taladros de los separadores del PCB (en el fondo)
 px0 = (Lx - PCB_W) / 2.0 + PCB_HOLE_IN
@@ -134,9 +174,11 @@ for sx in (-DIN_X, DIN_X):
 # Se miden desde el BORDE LIBRE de la pared, que al montar coincide con el
 # plano frontal. La tapa usa esta misma cota para que los taladros casen.
 SCREW_FROM_FRONT = COVER_SCREW_IN
-for sx in (-(Lx / 2.0) + 15.0, (Lx / 2.0) - 15.0):
-    d1.circle(cx + sx, SCREW_FROM_FRONT, M3)
-    d1.circle(cx + sx, TOT_Y - SCREW_FROM_FRONT, M3)
+WALL_HOLES = []
+for sx in (-SCREW_Z, SCREW_Z):
+    for sy in (SCREW_FROM_FRONT, TOT_Y - SCREW_FROM_FRONT):
+        d1.circle(cx + sx, sy, M3)
+        WALL_HOLES.append((cx + sx, sy))
 
 d1.text(2.0, TOT_Y + 4.0, 3.0, "PIEZA 1 CHASIS EN U - INOX 304 t=1.0 - 2 DOBLECES 90 DEG HACIA EL MISMO LADO")
 d1.text(2.0, TOT_Y + 9.0, 2.5, f"R INT {R} - K {K} - BA {BA:.2f} - BD {BD:.2f} - LINEAS ROJAS = DOBLEZ")
@@ -173,18 +215,26 @@ d2.line(x0 + W_COVER, FLANGE, x0 + W_COVER, FLANGE + H_COVER, "DOBLEZ")
 d2.line(x0 + RELIEF, FLANGE, x0 + W_COVER - RELIEF, FLANGE, "DOBLEZ")
 d2.line(x0 + RELIEF, FLANGE + H_COVER, x0 + W_COVER - RELIEF, FLANGE + H_COVER, "DOBLEZ")
 
-# agujero del LED de enlace, unica abertura de la tapa
+# unicas aberturas de la tapa: LED de enlace y acceso al pulsador
 d2.circle(x0 + W_COVER / 2.0 + LED_OFF_Z,
           FLANGE + H_COVER / 2.0 - LED_OFF_Y, LED_D)
+d2.circle(x0 + W_COVER / 2.0 + BTN_OFF_Z,
+          FLANGE + H_COVER / 2.0 - BTN_OFF_Y, BTN_D)
+d2.text(x0 + W_COVER / 2.0 + LED_OFF_Z - 6.0,
+        FLANGE + H_COVER / 2.0 - LED_OFF_Y + 4.0, 2.5, "LINK")
+d2.text(x0 + W_COVER / 2.0 + BTN_OFF_Z - 4.0,
+        FLANGE + H_COVER / 2.0 - BTN_OFF_Y + 4.0, 2.5, "CFG")
 
 # Taladros de la tapa. La pestana dobla en y=FLANGE y se apoya sobre la pared
 # del chasis, asi que la distancia del taladro a la linea de doblez debe ser la
 # misma que la del taladro del chasis a su borde libre.
 ccx = x0 + W_COVER / 2.0
 COVER_HOLE_Y = FLANGE - COVER_SCREW_IN
-for sx in (-(W_COVER / 2.0) + 15.0, (W_COVER / 2.0) - 15.0):
-    d2.circle(ccx + sx, COVER_HOLE_Y, M3)
-    d2.circle(ccx + sx, TOT_Y2 - COVER_HOLE_Y, M3)
+COVER_HOLES = []
+for sx in (-SCREW_Z, SCREW_Z):
+    for sy in (COVER_HOLE_Y, TOT_Y2 - COVER_HOLE_Y):
+        d2.circle(ccx + sx, sy, M3)
+        COVER_HOLES.append((ccx + sx, sy))
 
 # rejilla de ventilacion en el lateral derecho: ranuras horizontales
 VENT_L, VENT_H, VENT_P = 22.0, 3.0, 9.0
@@ -204,7 +254,11 @@ print(f"allowance / deduccion: BA {BA:.3f} mm   BD {BD:.3f} mm")
 print()
 print(f"interior            : {W_INT} x {H_INT} x {D_INT} mm")
 print(f"PCB                 : {PCB_W} x {PCB_H} mm, separadores de {STANDOFF} mm")
-alt = STANDOFF + 1.6 + 8.5 + 17.0
+print(f"ventana RJ45        : {RJ_W} x {RJ_H} mm a {RJ_Z0:.1f} mm del fondo")
+print(f"LED de enlace       : Z {LED_OFF_Z:+.2f}  Y {LED_OFF_Y:+.2f}  (D {LED_D})")
+print(f"pulsador CFG        : Z {BTN_OFF_Z:+.2f}  Y {BTN_OFF_Y:+.2f}  (D {BTN_D})")
+print(f"recorrido del pulsador: {D_INT - (STANDOFF+PCB_T):.1f} mm del PCB a la tapa")
+alt = MOD_TOP + MOD_T + RJ45_H
 print(f"altura ocupada      : {alt:.1f} mm de {D_INT} mm -> holgura {D_INT-alt:.1f} mm")
 print()
 print(f"pieza 1 chasis      : desarrollo {Lx:.1f} x {TOT_Y:.1f} mm, 2 dobleces, {n1} entidades")
@@ -224,7 +278,14 @@ chk = [
  ("ventana de RJ45 dentro de la pared", RJ_Z0 + RJ_H < D_INT),
  ("bornera dentro del ancho", abs(TERM_OFF) + TERM_W/2 < W_INT/2),
  ("RJ45 dentro del ancho", abs(RJ_OFF) + RJ_W/2 < W_INT/2),
- ("LED dentro de la tapa", abs(LED_OFF_Y) + LED_D < H_COVER/2),
+ ("LED dentro de la tapa", abs(LED_OFF_Y) + LED_D < H_COVER/2
+                            and abs(LED_OFF_Z) + LED_D < W_COVER/2),
+ ("pulsador dentro de la tapa", abs(BTN_OFF_Y) + BTN_D < H_COVER/2
+                            and abs(BTN_OFF_Z) + BTN_D < W_COVER/2),
+ ("LED y pulsador no se solapan",
+   math.hypot(LED_OFF_Z-BTN_OFF_Z, LED_OFF_Y-BTN_OFF_Y) > (LED_D+BTN_D)/2 + 3.0),
+ ("ventana del RJ45 cubre el jack",
+   RJ_Z0 <= MOD_TOP + MOD_T and RJ_Z0 + RJ_H >= MOD_TOP + MOD_T + RJ45_H),
  ("clips DIN dentro del fondo",
    2*DIN_X + CLIP_WD < W_INT and CLIP_L < H_INT),
  ("riel de 35 mm libre entre los taladros del clip", DIN_SPAN > 35.0 - 20.0),
@@ -236,6 +297,15 @@ chk = [
    COVER_HOLE_Y >= 2*M3/2 and (FLANGE-COVER_HOLE_Y) >= 2*M3/2),
  ("ranuras de ventilacion sin solape", VENT_H < VENT_P),
  ("ranuras dentro del lateral", vent_x + VENT_L < TOT_X),
+ ("taladros de la tapa fuera de las ventanas",
+   all(not (vx - M3/2 - 0.5 < hx < vx + vw + M3/2 + 0.5 and
+            vy - M3/2 - 0.5 < hy < vy + vh + M3/2 + 0.5)
+       for (hx, hy) in WALL_HOLES for (vx, vy, vw, vh) in VENTANAS)),
+ ("taladros con borde suficiente en la pared",
+   all(M3 < hx < Lx - M3 for (hx, hy) in WALL_HOLES)),
+ ("chasis y tapa: misma separacion de tornillos",
+   sorted(round(hx - cx, 4) for (hx, hy) in WALL_HOLES) ==
+   sorted(round(hx - ccx, 4) for (hx, hy) in COVER_HOLES)),
 ]
 for nm, ok in chk:
     print(f"  [{'OK ' if ok else 'REV'}] {nm}")

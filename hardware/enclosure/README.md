@@ -21,9 +21,19 @@ Chapa bruta: **249 cm² por equipo**, unos **197 g** de inoxidable.
 de 4 vías y la superior la del RJ45 del módulo, que sale por ahí porque el módulo va con
 el eje largo vertical. El PCB se atornilla al fondo sobre cuatro separadores de 6 mm.
 
-La **tapa** envuelve el frente y los dos laterales y solo tiene **un agujero de 3,2 mm para
-el LED de enlace**, más la rejilla de ventilación del costado derecho. Se fija con cuatro
-tornillos M3 a través de dos pestañas.
+La **tapa** envuelve el frente y los dos laterales y lleva **dos agujeros**: Ø3,2 mm para
+el LED de enlace y Ø4,5 mm para acceder al pulsador de configuración, más la rejilla de
+ventilación del costado derecho. Se fija con cuatro tornillos M3 a través de dos pestañas.
+
+| Abertura de la tapa | Ø | Z (a lo largo del riel) | Y (vertical) |
+|---|:-:|:-:|:-:|
+| LED de enlace Modbus | 3,2 mm | −25,00 mm | −21,27 mm |
+| Pulsador CFG | 4,5 mm | −13,75 mm | −21,25 mm |
+
+Las dos cotas salen de la posición real de D1 y S1 en el PCB: `gen_carcasa.py` importa
+`gen_pcb.py` y las calcula, así que no pueden desincronizarse. Entre la cara del PCB y la
+tapa hay **28,4 mm**, de modo que el LED necesita guía de luz (o patillas largas) y el
+pulsador se acciona con la punta de un destornillador de 3 mm a través del agujero.
 
 Las borneras quedan **retenidas por la chapa**: el cuerpo del conector asoma por la
 ventana y la pared de 1 mm absorbe el esfuerzo del cable, en lugar de transmitirlo a las
@@ -36,6 +46,9 @@ soldaduras del PCB. Es la razón de que las ventanas sean ajustadas.
 | Concepto | Valor |
 |---|---|
 | Interior | 78 × 68 × 36 mm |
+| Ventana de la bornera | 24 × 16 mm, a 6,0 mm del fondo |
+| Ventana del RJ45 | 17 × 17,1 mm, a 15,1 mm del fondo |
+| Tornillos de la tapa | ±28 mm del centro |
 | Espesor | 1,0 mm |
 | Radio interior de doblado | 1,0 mm |
 | Factor K | 0,44 (inox recocido) |
@@ -43,8 +56,18 @@ soldaduras del PCB. Es la razón de que las ventanas sean ajustadas.
 | Deducción de doblado | 1,738 mm |
 | Alivio de esquina | 2,0 mm |
 
-Altura ocupada dentro de la caja: 6 mm de separador + 1,6 de PCB + 8,5 de zócalo + 17 del
-módulo = **33,1 mm** de los 36 disponibles. Quedan 2,9 mm de holgura.
+Altura ocupada dentro de la caja: 6 mm de separador + 1,6 de PCB + 8,5 de zócalo + 1,6 del
+PCB del módulo + 13,5 del jack = **31,2 mm** de los 36 disponibles. Quedan 4,8 mm.
+
+La ventana del RJ45 ya no se acota a mano: se deriva de ese mismo apilado, de modo que si
+cambias el zócalo o el separador, la ventana se mueve con ellos. Una comprobación verifica
+que la ventana cubra el cuerpo del jack por arriba y por abajo.
+
+Los tornillos de la tapa pasaron de ±24 a **±28 mm** del centro: a ±24 el taladro de la
+pared superior caía dentro de la ventana del RJ45, y el de la inferior rozaba la de la
+bornera. Además el chasis los tenía a ±24 y la pestaña de la tapa a ±25, 1 mm de
+desalineación con agujeros de 3,2 para tornillos de 3. Ahora los dos salen de la misma
+constante y hay una comprobación que lo contrasta.
 
 > El factor K de 0,44 es el valor habitual del inoxidable recocido con radio igual al
 > espesor. Si tu taller trabaja con otro, cámbialo en `gen_carcasa.py` y vuelve a generar
@@ -61,7 +84,7 @@ módulo = **33,1 mm** de los 36 disponibles. Quedan 2,9 mm de holgura.
 | `desarrollos.png` | Vista rápida de ambos desarrollos |
 | `fusion_carcasa.py` | Script de Fusion 360 que construye el 3D |
 | `clip_din35.scad` | Clip de riel DIN paramétrico en OpenSCAD |
-| `../../gen_carcasa.py` | Generador de los DXF (Python puro) |
+| `../tools/gen_carcasa.py` | Generador de los DXF (Python puro) |
 
 ### Capas de los DXF
 
@@ -77,6 +100,12 @@ puede ocurrir con estos archivos.
 ---
 
 ## 4. Fusion 360
+
+> **Los dos scripts de Fusion están en la geometría de la Rev D** (interior 104 × 82 × 40,
+> PCB 95 × 72, dos borneras, RJ45 saliendo por la tapa). Los DXF, los PNG y este README sí
+> están al día. Hasta que los reescriba y los verifique contra su informe en disco, el 3D
+> que generan no coincide con la chapa. Las cotas de las secciones 6 y 7 vienen de ese
+> modelo antiguo y quedan como referencia de la orientación, no de las medidas.
 
 `fusion_carcasa.py` usa la API `adsk`, que **solo existe dentro de Fusion**. No se ejecuta
 desde una terminal.
@@ -172,7 +201,9 @@ El script comprueba solo estos rangos y marca `OK` o `MAL` en el informe.
   PCB, pon tuercas remachables M2 en la chapa y atornilla desde el anclaje.
 - **J1 (24 VDC) sale por arriba y J2 (RS-485) por abajo.** El cuerpo de la bornera llega
   justo a la cara exterior de la pared, así que la chapa retiene el conector.
-- **El RJ45 sale por un costado**, por la pared de la tapa.
+- **El RJ45 sale por la pared superior del chasis**, no por la tapa. El módulo se enchufa
+  con los pines 13 y 14 arriba, que es el extremo del jack; sobresale 10 mm del borde del
+  PCB y atraviesa la pared. Enchufado al revés, el jack caería sobre la bornera.
 - **Los separadores del PCB quedan fuera de la banda del riel**: están a ±32 mm en vertical
   y el riel solo ocupa ±17,5, así que las tuercas del dorso no tocan el riel.
 
@@ -181,8 +212,8 @@ El script comprueba solo estos rangos y marca `OK` o `MAL` en el informe.
 | Concepto | Valor |
 |---|---|
 | Saliente total desde el fondo del riel | 52,5 mm |
-| Altura ocupada dentro de la caja | 33,1 de 40,0 mm |
-| Holgura libre delante del módulo | 6,9 mm |
+| Altura ocupada dentro de la caja | 31,2 de 36,0 mm |
+| Holgura libre delante del módulo | 4,8 mm |
 
 > `CLIP_BASE`, `CLIP_L` y `CLIP_WD` son estimaciones de foto. En cuanto midas el anclaje
 > real con calibre, corrígelas arriba del script: el saliente total y la posición del riel
@@ -195,13 +226,15 @@ El script comprueba solo estos rangos y marca `OK` o `MAL` en el informe.
 Cuatro cosas que conviene verificar contra el material real, porque salen de cotas
 nominales y no de piezas medidas:
 
-1. **Ventana del RJ45**: 17 × 15 mm en la pared superior, a 14 mm del fondo. Mide el jack
-   de tu módulo antes de cortar; la holgura es de poco más de 1 mm.
+1. **Ventana del RJ45**: 17 × 17,1 mm en la pared superior, a 15,1 mm del fondo. Mide el
+   jack de tu módulo antes de cortar; la holgura es de poco más de 1 mm. El alto sale de
+   suponer 13,5 mm de cuerpo del jack sobre el PCB del módulo.
 2. **Ventana de la bornera**: 24 × 16 mm en la pared inferior, a 6 mm del fondo. Depende
    del fabricante del conector de 5,08.
-3. **Agujero del LED en la tapa**: Ø 3,2 mm, a Y = −21,3 mm y Z = +1,0 mm del centro.
-4. **Holgura en profundidad**: solo quedan 2,9 mm entre el módulo y la tapa. Si usas
-   zócalos torneados más altos, sube `D_INT`.
+3. **Aberturas de la tapa**: LED Ø3,2 a Z = −25,0 / Y = −21,3; pulsador Ø4,5 a
+   Z = −13,8 / Y = −21,3, ambos respecto al centro de la tapa.
+4. **Holgura en profundidad**: quedan 4,8 mm entre el jack y la tapa. Si usas zócalos
+   torneados más altos, sube `D_INT`.
 
 Lo barato es cortar una pieza de prueba en acero al carbono o incluso en cartón de 1 mm
 antes de lanzar la tirada en inoxidable.
@@ -213,8 +246,10 @@ antes de lanzar la tirada en inoxidable.
 1. Atornilla los dos clips DIN al dorso del chasis (M3 × 8, avellanados).
 2. Monta los cuatro separadores M3 de 6 mm en el fondo.
 3. Coloca el PCB ya poblado, con las borneras asomando por las ventanas.
-4. Enchufa la WT32-ETH01 en los zócalos.
-5. Desliza la tapa y fíjala con los cuatro M3 × 6.
-6. Engancha el equipo al riel: primero el lado del gancho rígido, luego presiona el otro.
+4. Enchufa la WT32-ETH01 en los zócalos, **con el RJ45 hacia la ventana de arriba**.
+5. Monta la guía de luz del LED (o dobla las patillas de D1 hasta la altura de la tapa).
+6. Desliza la tapa y fíjala con los cuatro M3 × 6, comprobando que el LED cae en su
+   agujero y el pulsador bajo el suyo.
+7. Engancha el equipo al riel: primero el lado del gancho rígido, luego presiona el otro.
 
 Para desmontar, haz palanca suave en el brazo flexible con un destornillador plano.

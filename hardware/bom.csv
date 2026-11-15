@@ -11,4 +11,5 @@ R2,1k,AXIAL254,Divisor RO sup.
 R3,2k,AXIAL254,Divisor RO inf.
 R1,120R,AXIAL254,Terminacion de linea
 R4,1k,AXIAL254,Limitador LED
-D1,LED 3mm,LED254,Enlace Modbus
+D1,LED 3mm,LED254,Enlace Modbus (IO2)
+S1,Pulsador 6x6,SW66,"CFG: menu, AP WiFi (3 s) y valores de fabrica (10 s)"

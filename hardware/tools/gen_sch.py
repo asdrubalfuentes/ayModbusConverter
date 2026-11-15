@@ -2,7 +2,17 @@
 """Esquema KiCad del PCB base, generado desde la MISMA tabla que la placa."""
 import os, uuid, importlib.util, io, contextlib
 
-spec = importlib.util.spec_from_file_location("g", os.path.join(os.path.dirname(os.path.abspath(__file__)),"gen_pcb.py"))
+# Rutas: funciona tanto desde <repo>/hardware/tools/ como desde el directorio de
+# trabajo donde se desarrollo. AYMC_OUT fuerza el destino si hace falta.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_INTOOLS = os.path.basename(_HERE) == "tools"
+_HW   = os.path.dirname(_HERE) if _INTOOLS else "/home/claude/hw_min/hardware"
+_REPO = os.path.dirname(os.path.dirname(_HERE)) if _INTOOLS else "/home/claude/aymodbusconverter"
+def _sib(name):
+    p = os.path.join(_HERE, name)
+    return p if os.path.exists(p) else os.path.join("/home/claude", name)
+
+spec = importlib.util.spec_from_file_location("g", _sib("gen_pcb.py"))
 g = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()):
     spec.loader.exec_module(g)
@@ -77,6 +87,7 @@ PINNAMES = {
     "J1": [(1,"A"),(2,"B"),(3,"+V"),(4,"GND")],
     "U1": [(1,"IN"),(2,"GND"),(3,"OUT")],
     "U2": [(1,"RO"),(2,"~{RE}"),(3,"DE"),(4,"DI"),(5,"GND"),(6,"A"),(7,"B"),(8,"VCC")],
+    "S1": [(1,"1a"),(2,"1b"),(3,"2a"),(4,"2b")],
 }
 MODNAMES = {1:"CLK_EN",2:"GND",3:"3V3",4:"EN",5:"IO32",6:"IO33",7:"IO5",8:"IO17",
             9:"GND",10:"3V3",11:"GND",12:"5V",13:"LINK",14:"GND",15:"IO2",16:"IO4",
@@ -103,7 +114,8 @@ for c in g.COMPS:
 
 PLACE = {"J1":(60,210),"J2":(200,120),"J3":(275,120),"U1":(60,60),"U2":(60,130),
          "C1":(110,60),"C2":(30,60),"C3":(110,130),
-         "R1":(30,160),"R2":(140,95),"R3":(165,95),"R4":(330,95),"D1":(330,125)}
+         "R1":(30,160),"R2":(140,95),"R3":(165,95),"R4":(330,95),"D1":(330,125),
+         "S1":(330,185)}
 
 DIR={0:(-1,0),180:(1,0),90:(0,1),270:(0,-1)}
 LBL={(-1,0):180,(1,0):0,(0,1):270,(0,-1):90}
@@ -136,12 +148,14 @@ for c in g.COMPS:
         body.append(f'  (label "{net}" (at {fmt(ex)} {fmt(ey)} {la}) (fields_autoplaced yes)\n'
                     f'    (effects (font (size 1.27 1.27)) (justify {JUS[la]})) (uuid "{nu()}"))')
 
-NOTES=[(25,25,"PCB BASE ayModbusConverter MINI - Rev D - WT32-ETH01 enchufable, un puerto RS-485"),
+NOTES=[(25,25,"PCB BASE ayModbusConverter MINI - Rev F - WT32-ETH01 enchufable, un puerto RS-485"),
  (25,31,"Zocalos J2/J3 separados 22,86 mm (0,9 pulgadas), que es la cota real del modulo."),
- (25,37,"R2/R3 bajan RO de 5 V a 3,3 V: el MAX485 alimentado a 5 V destruiria la entrada IO5."),
- (25,43,"R1 de 120 ohm fija entre A y B. Quitarla si el equipo no es extremo de bus."),
+ (25,37,"Pines 13 y 14 = extremo del RJ45. El modulo se enchufa con el jack hacia arriba."),
+ (25,43,"R2/R3 bajan RO de 5 V a 3,3 V: el MAX485 alimentado a 5 V destruiria la entrada IO5."),
+ (25,49,"R1 de 120 ohm fija entre A y B. Quitarla si el equipo no es extremo de bus."),
  (25,250,"U1 en TO-220: con 24 V de entrada disipa cerca de 4,8 W. Ver README antes de montar."),
- (25,256,"D1 muestra el trafico Modbus desde IO2. Necesita guia de luz hasta la tapa.")]
+ (25,256,"D1 muestra el trafico Modbus desde IO2. S1 (IO32) da menu, AP WiFi y fabrica."),
+ (25,262,"Pin 13 LINK = salida LED2/nINTSEL del LAN8720A. Sin usar: ver README antes de cargarla.")]
 for tx,ty,t in NOTES:
     body.append(f'  (text "{t}" (at {fmt(tx)} {fmt(ty)} 0)\n'
                 f'    (effects (font (size 1.524 1.524)) (justify left bottom)) (uuid "{nu()}"))')
@@ -155,8 +169,8 @@ sch=f'''(kicad_sch
   (paper "A3")
   (title_block
     (title "PCB base ayModbusConverter MINI")
-    (date "2026-11-12")
-    (rev "D")
+    (date "2026-11-15")
+    (rev "F")
     (comment 1 "Generado desde la misma tabla que el .kicad_pcb")
   )
   (lib_symbols

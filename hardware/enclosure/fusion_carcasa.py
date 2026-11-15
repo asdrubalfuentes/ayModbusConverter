@@ -21,6 +21,16 @@ NOTA SOBRE CHAPA
   Si solo necesitas cortar, usa los DXF ya generados junto a este archivo.
 """
 
+# =============================================================================
+# AVISO: este script sigue en la geometria de la Rev D (interior 104 x 82 x 40,
+# PCB 95 x 72, dos borneras, RJ45 saliendo por la TAPA).  La geometria vigente
+# es la Rev F: interior 78 x 68 x 36, PCB 70 x 58, una bornera, RJ45 y bornera
+# en el CHASIS, y tapa con dos agujeros (LED y pulsador CFG).  Ver
+# ../tools/gen_carcasa.py y el README, que si estan al dia.
+# Pendiente de reescribir y de verificar en Fusion contra su reporte en disco.
+# =============================================================================
+
+
 import math
 import os
 import adsk.core
