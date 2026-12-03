@@ -42,8 +42,10 @@ jobs:
             .pio
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
 
-      - name: Instalar PlatformIO
-        run: pip install --upgrade platformio
+      - name: Instalar PlatformIO y esptool
+        # esptool 5.x cambio los comandos a guiones (merge-bin, --flash-size).
+        # Se fija la serie 4.x, que es la que usa la sintaxis de abajo.
+        run: pip install --upgrade platformio "esptool>=4.7,<5"
 
       - name: Compilar
         env:
