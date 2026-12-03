@@ -7,6 +7,20 @@
 #include <mbedtls/sha256.h>
 
 // OTA "GitHub Releases pull". Ver ota_update.h.
+//
+// mbedTLS 2.x (ESP-IDF 4.4 / arduino-esp32 2.x) y 3.x (IDF 5.x / arduino 3.x)
+// no tienen los mismos nombres: en la 2.x las funciones que devuelven codigo de
+// error llevan sufijo _ret y las que no lo llevan estan marcadas obsoletas y
+// pueden no existir. Se resuelve una sola vez aqui.
+#if defined(MBEDTLS_VERSION_MAJOR) && MBEDTLS_VERSION_MAJOR < 3
+#  define AY_SHA256_STARTS(c)       mbedtls_sha256_starts_ret((c), 0)
+#  define AY_SHA256_UPDATE(c, b, n) mbedtls_sha256_update_ret((c), (b), (n))
+#  define AY_SHA256_FINISH(c, d)    mbedtls_sha256_finish_ret((c), (d))
+#else
+#  define AY_SHA256_STARTS(c)       mbedtls_sha256_starts((c), 0)
+#  define AY_SHA256_UPDATE(c, b, n) mbedtls_sha256_update((c), (b), (n))
+#  define AY_SHA256_FINISH(c, d)    mbedtls_sha256_finish((c), (d))
+#endif
 
 namespace {
 
@@ -116,7 +130,7 @@ Result apply(const Config &cfg, ProgressCb cb) {
 
 	mbedtls_sha256_context sha;
 	mbedtls_sha256_init(&sha);
-	mbedtls_sha256_starts(&sha, 0);
+	AY_SHA256_STARTS(&sha);
 
 	WiFiClient *stream = http.getStreamPtr();
 	uint8_t buf[1024];
@@ -131,7 +145,7 @@ Result apply(const Config &cfg, ProgressCb cb) {
 			int n = stream->readBytes(buf, avail < sizeof(buf) ? avail : sizeof(buf));
 			if (n <= 0) { fail = true; break; }
 			if ((int)Update.write(buf, n) != n) { fail = true; break; }
-			mbedtls_sha256_update(&sha, buf, n);
+			AY_SHA256_UPDATE(&sha, buf, n);
 			written += n;
 			idleSince = millis();
 			if (len > 0) {
@@ -148,7 +162,7 @@ Result apply(const Config &cfg, ProgressCb cb) {
 	http.end();
 
 	uint8_t digest[32]; char hex[65];
-	mbedtls_sha256_finish(&sha, digest);
+	AY_SHA256_FINISH(&sha, digest);
 	mbedtls_sha256_free(&sha);
 	for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", digest[i]);
 	hex[64] = 0;
