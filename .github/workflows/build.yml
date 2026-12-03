@@ -48,9 +48,14 @@ jobs:
         run: pip install --upgrade platformio "esptool>=4.7,<5"
 
       - name: Compilar
-        env:
-          EXTRA_BUILD_FLAGS: -D FW_VERSION_OVERRIDE=\"${{ github.sha }}\"
-        run: pio run -e "${{ env.PIO_ENV }}"
+        run: |
+          # Version legible en el portal y en la consola: 1.1.0-dev.<sha corto>.
+          # El guion la marca como preliminar y ota::isNewer la tolera, asi que
+          # un release 1.1.0 posterior no se considera mas nuevo que esta.
+          VER="1.1.0-dev.${GITHUB_SHA::7}"
+          echo "version: ${VER}"
+          EXTRA_BUILD_FLAGS="-D FW_VERSION_OVERRIDE=\\\"${VER}\\\"" \
+            pio run -e "${PIO_ENV}"
 
       - name: Imagen unica para grabar por cable
         id: merge
