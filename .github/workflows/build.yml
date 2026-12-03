@@ -1,0 +1,91 @@
+# ---------------------------------------------------------------------------
+# Build de puesta en marcha (no publica release).
+#
+# Produce dos cosas como artefactos de la ejecucion:
+#   - firmware.bin           solo la aplicacion. Sirve para OTA (portal o GitHub).
+#   - firmware-factory.bin   imagen unica (bootloader + particiones + boot_app0 +
+#                            aplicacion) que se graba de una sola vez en 0x0.
+#                            Es la que hace falta la PRIMERA vez, porque la tabla
+#                            de particiones de fabrica no es compatible.
+#
+# Se dispara al empujar una rama firmware/** o hardware/**, y a mano desde la
+# pestana Actions.
+# ---------------------------------------------------------------------------
+name: Build firmware (bring-up)
+
+on:
+  push:
+    branches:
+      - "firmware/**"
+      - "hardware/**"
+  workflow_dispatch:
+
+env:
+  PIO_ENV: wt32-eth01
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cachear PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Instalar PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Compilar
+        env:
+          EXTRA_BUILD_FLAGS: -D FW_VERSION_OVERRIDE=\"${{ github.sha }}\"
+        run: pio run -e "${{ env.PIO_ENV }}"
+
+      - name: Imagen unica para grabar por cable
+        id: merge
+        run: |
+          set -euo pipefail
+          BUILD=".pio/build/${PIO_ENV}"
+          BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n1)
+          echo "boot_app0: ${BOOT_APP0}"
+          ls -l "${BUILD}/bootloader.bin" "${BUILD}/partitions.bin" "${BUILD}/firmware.bin"
+
+          mkdir -p dist
+          cp "${BUILD}/firmware.bin"   dist/firmware.bin
+          cp "${BUILD}/bootloader.bin" dist/bootloader.bin
+          cp "${BUILD}/partitions.bin" dist/partitions.bin
+          cp "${BOOT_APP0}"            dist/boot_app0.bin
+
+          # El bootloader del ESP32 vive en 0x1000; 0x0..0xFFF queda relleno.
+          python -m esptool --chip esp32 merge_bin \
+            --output dist/firmware-factory.bin \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            0x1000  "${BUILD}/bootloader.bin" \
+            0x8000  "${BUILD}/partitions.bin" \
+            0xe000  "${BOOT_APP0}" \
+            0x10000 "${BUILD}/firmware.bin"
+
+          sha256sum dist/firmware.bin dist/firmware-factory.bin | tee dist/SHA256SUMS.txt
+          ls -l dist/
+
+      - name: Tabla de particiones en claro
+        run: |
+          cp "$(find ~/.platformio/packages -path '*tools/partitions/min_spiffs.csv' | head -n1)" \
+             dist/particiones.csv || true
+          cat dist/particiones.csv || true
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayModbusConverter-wt32-eth01
+          path: dist/
+          retention-days: 30
